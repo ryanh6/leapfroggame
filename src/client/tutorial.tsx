@@ -210,7 +210,7 @@ export const Tutorial = () => {
             src="labels/howto.png"
             alt="How to play"
             draggable={false}
-            className="wordmark-art h-[1.3em]"
+            className="wordmark-art h-auto w-[16.5rem] max-w-full"
           />
         </h1>
         <ol
@@ -272,7 +272,7 @@ export const Tutorial = () => {
           <p
             key={note.id}
             role="status"
-            className="chip pop-in pointer-events-none absolute top-2 left-1/2 m-0 w-max max-w-[92%] -translate-x-1/2 text-center whitespace-normal"
+            className="chip chip-boxed pop-in pointer-events-none bg-[rgba(4,28,30,.8)] absolute top-2 left-1/2 m-0 w-max max-w-[92%] -translate-x-1/2 text-center whitespace-normal"
           >
             {note.text}
           </p>
@@ -334,9 +334,21 @@ export const Tutorial = () => {
                 className="w-24 drop-shadow-[0_6px_6px_rgba(0,0,0,.25)] sm:w-28"
               />
             </div>
-            <h2 className="wordmark-light m-0 text-[2rem] sm:text-4xl">
-              {last ? "You're ready!" : 'Stacked!'}
-            </h2>
+            {last ? (
+              <h2 className="wordmark-light m-0 text-[2rem] sm:text-4xl">
+                You're ready!
+              </h2>
+            ) : (
+              // Hand-lettered, shaded like the game's Perfect!/Solved! headings.
+              <h2 className="m-0 text-[2rem] leading-none sm:text-4xl">
+                <img
+                  src="labels/stacked.png"
+                  alt="Stacked!"
+                  draggable={false}
+                  className="heading-art mx-auto h-[1.35em] w-auto"
+                />
+              </h2>
+            )}
             {last ? (
               <div className="grid gap-1.5 text-sm leading-snug font-semibold text-bark/80">
                 <p className="m-0">

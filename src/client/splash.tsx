@@ -89,7 +89,7 @@ export const Splash = () => {
             className="wordmark-art mx-auto h-[1.4em]"
           />
         </h1>
-        <div className="flex flex-wrap justify-center gap-1.5 pt-[min(0.5rem,1vh)]">
+        <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 pt-[min(0.5rem,1vh)]">
           <span className="chip">
             Daily #{day.dayNumber} · {day.name}
           </span>

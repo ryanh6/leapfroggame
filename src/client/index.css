@@ -230,6 +230,15 @@ body.pond {
       drop-shadow(0 6px 8px rgba(0, 0, 0, 0.35));
   }
 
+  /* The green win-card lettering (Perfect!, Solved!, Stacked!): raised like the title, on a
+     dark green edge with a soft dark shadow under it. */
+  .heading-art {
+    display: block;
+    user-select: none;
+    filter: drop-shadow(0 2px 0 var(--color-grass-lip))
+      drop-shadow(0 2px 0 #24420f) drop-shadow(0 5px 6px rgba(0, 0, 0, 0.4));
+  }
+
   /* The same raised lettering, for light cards. */
   .wordmark-light {
     font-family: var(--font-display);
@@ -240,19 +249,25 @@ body.pond {
     text-shadow: 0 3px 0 var(--color-grass-lip);
   }
 
+  /* Plain words on the pond, no pill behind them: a soft shadow keeps them readable over
+     the lighter patches of the background. */
   .chip {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.22rem 0.7rem;
-    border-radius: 999px;
-    background: rgba(4, 28, 30, 0.45);
-    box-shadow: inset 0 0 0 1px rgba(180, 230, 215, 0.14);
     font-family: var(--font-display);
+    text-shadow: 0 1px 3px rgba(2, 20, 22, 0.75);
     font-weight: 800;
     font-size: 0.85rem;
     color: var(--color-mute);
     white-space: nowrap;
+  }
+  /* For the few that still need a backing: the coloured difficulty tag, and notes shown
+     over the board. */
+  .chip-boxed {
+    padding: 0.22rem 0.7rem;
+    border-radius: 999px;
+    text-shadow: none;
   }
 
   /* A cream card with a dirt edge, for popups. */

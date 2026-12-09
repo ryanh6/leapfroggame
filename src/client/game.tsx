@@ -416,27 +416,27 @@ export const App = ({ start }: AppProps) => {
         >
           <BackIcon />
         </button>
-        <div className="grid min-w-0 flex-1 gap-1.5">
+        <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1.5">
           <h1 className="m-0 text-[1.9rem] leading-none sm:text-5xl">
             <img
               src="labels/title.png"
               alt="Leap Frog"
               draggable={false}
-              className="wordmark-art h-[1.3em]"
+              className="wordmark-art h-auto w-[13.9rem] max-w-full"
             />
           </h1>
-          <div className="flex items-center gap-1.5 pt-1">
+          <div className="flex items-center gap-3 pt-1">
             <span className="chip">
               #{daily.dayNumber}
               <span className="hidden min-[400px]:inline">
                 · {daily.dayName}
               </span>
             </span>
-            <span className={`chip ${DIFFICULTY_CHIP[difficulty]}`}>
+            <span className={`chip chip-boxed ${DIFFICULTY_CHIP[difficulty]}`}>
               {DIFFICULTY_LABELS[difficulty]}
             </span>
             <button
-              className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-[rgba(4,28,30,.45)] text-mute shadow-[inset_0_0_0_1px_rgba(180,230,215,.14)] transition-colors hover:text-cream [&_svg]:size-4"
+              className="-mx-1.5 grid size-7 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent text-mute drop-shadow-[0_1px_2px_rgba(2,20,22,.75)] transition-colors hover:text-cream [&_svg]:size-4"
               aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
               aria-pressed={!muted}
               title={muted ? 'Sound off' : 'Sound on'}
@@ -532,13 +532,13 @@ export const App = ({ start }: AppProps) => {
                 className="w-24 drop-shadow-[0_6px_6px_rgba(0,0,0,.25)] sm:w-28"
               />
             </div>
-            {/* Hand-lettered, in the grass green, on the same hard lip as the old heading. */}
+            {/* Hand-lettered, in the grass green, raised and shaded like the Leap Frog title. */}
             <h2 className="m-0 text-[2rem] leading-none sm:text-4xl">
               <img
                 src={`labels/${perfect ? 'perfect' : 'solved'}.png`}
                 alt={perfect ? 'Perfect!' : 'Solved!'}
                 draggable={false}
-                className="mx-auto h-[1.35em] w-auto drop-shadow-[0_3px_0_var(--color-grass-lip)]"
+                className="heading-art mx-auto h-[1.35em] w-auto"
               />
             </h2>
             <div className="flex justify-center gap-1">
@@ -595,11 +595,11 @@ export const App = ({ start }: AppProps) => {
                 </button>
               ) : (
                 <button
-                  className="tile-btn tile-btn-grass"
+                  className="tile-btn tile-btn-grass min-h-[3.4rem] text-[1.5rem]"
                   data-action="title"
                   onClick={(e) => exitExpandedMode(e.nativeEvent)}
                 >
-                  Back to levels
+                  <ButtonLabel name="levels" alt="Back to levels" />
                 </button>
               )}
               <div className="flex gap-3">
