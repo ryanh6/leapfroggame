@@ -2,45 +2,32 @@
 
 A daily frog-stacking puzzle for Reddit, built with Devvit Web.
 
-One swipe moves every frog at once, but each frog moves its own way. Get them all onto the same tile in as few moves as you can. There's a new pond every day in three sizes (Easy, Medium and Hard), and everyone on the subreddit plays the same three puzzles.
+One swipe moves every frog at once, but each frog moves its own way. Get them all onto the same tile in as few moves as you can. Three difficulties (Easy, Medium and Hard), and everyone on the subreddit plays the same three puzzles.
 
 ## How to play
 
-Swipe the pond, or use the arrow keys, to move. Every frog reacts to the same swipe:
+Swipe the board, or use WASD / arrow keys, to move. Every frog reacts to the same swipe:
 
-- **Hop (green)** moves one tile the way you swipe.
-- **Flip (red)** moves one tile the **opposite** way.
-- **Leap (blue)** jumps exactly **two** tiles the way you swipe. It can jump over frogs and water.
+- **Hop (Green)** moves one tile the way you swipe.
+- **Flip (Red)** moves one tile the **opposite** way.
+- **Leap (Blue)** jumps exactly **two** tiles the way you swipe. It can jump over frogs and water.
 
-The goal is to land every frog on the same tile.
+The goal is to land every frog on the same tile so that they stack.
 
-What's on the pond:
+What's on the Board:
 
-- **The edge of the pond** is a wall. A frog that can't move stays put while the others go.
 - **Rocks** block everyone, and Leap can't jump over them.
 - **Water** stops Hop and Flip. Leap can jump over it, but can't land in it.
-- **Lily pads** float on water and can be stood on, but they sink once the last frog hops off.
+- **Lilypads** float on water and can be stood on, but they sink after the frog hops off.
 - Frogs can share a tile at any time and never block each other.
 
-Bumping frogs into walls is the trick. While one frog is stuck, the others keep moving, so you can bring them together.
+### Stars and Par
 
-### Stars and par
-
-Every puzzle shows its **par**, the fewest moves it can be solved in. Any solve counts as a win. Match par for three stars. **Hint** shows the best next move, and **Undo** and **Restart** are always there.
-
-### Difficulty
-
-| Level  | Frogs              | Board |
-| ------ | ------------------ | ----- |
-| Easy   | Hop and Flip       | 5×5   |
-| Medium | Hop, Flip and Leap | 6×6   |
-| Hard   | Hop, Flip and Leap | 7×7   |
-
-New players can open **How to play** on the title screen: four short lessons on a small practice pond.
+Every puzzle shows its **Par**, the fewest moves it can be solved in. Any solve counts as a win. Match par for three stars. **Hint** shows the best next move, and **Undo** and **Restart** are always there.
 
 ## The daily loop
 
-- A new set of three ponds appears every day at midnight UTC. A scheduled job posts it to the subreddit automatically.
+- A new set of three boards appears every day at midnight UTC. A scheduled job posts it to the subreddit automatically.
 - Every puzzle is generated, checked to have a solution, and graded for difficulty by a solver and a "casual player" bot.
 - Your stars, best moves and **daily streak** are saved. The title screen shows which levels you've stacked today and when the next pond arrives.
 - After a win you see how many players stacked today's pond and how many hit par. **Share** copies a spoiler-free result to paste in the comments.
