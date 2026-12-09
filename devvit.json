@@ -8,8 +8,17 @@
         "inline": true,
         "entry": "splash.html"
       },
-      "game": {
-        "entry": "game.html"
+      "easy": {
+        "entry": "easy.html"
+      },
+      "medium": {
+        "entry": "medium.html"
+      },
+      "hard": {
+        "entry": "hard.html"
+      },
+      "tutorial": {
+        "entry": "tutorial.html"
       }
     }
   },

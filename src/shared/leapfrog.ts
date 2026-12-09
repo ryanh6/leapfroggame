@@ -1,11 +1,13 @@
 // Leap Frog puzzle rules, solver and level generator.
-// Shared by the client (play, hints, practice levels) and the server (daily puzzles, checking results).
+// Shared by the client (play, offline puzzles) and the server (daily puzzles, checking results).
 
 // Tile types
 export const GRASS = 0;
 export const ROCK = 1;
 export const WATER = 2;
 export const PAD = 3;
+/** Not part of the pond. Frogs bump into it like the edge; Leap can jump across a gap but not land in it. */
+export const VOID = 4;
 
 // 0 = up-left, 1 = up-right, 2 = down-right, 3 = down-left (on the isometric board)
 export type Dir = 0 | 1 | 2 | 3;
@@ -232,7 +234,7 @@ type Option = { score: number; a: number; f: number; c: number; m: number };
  * Plays like a casual player: no lookahead, usually picks the move that bunches the frogs up most,
  * never repeats a position. Returns the share of runs that solve it (higher = easier).
  */
-const casualSolveRate = (b: Board, start: [number, number, number], par: number, random: () => number, runs = 24): number => {
+const casualSolveRate = (b: Board, start: [number, number, number], par: number, random: () => number, runs = 100): number => {
   let solved = 0;
   const limit = Math.max(12, par * 3);
   for (let r = 0; r < runs; r++) {
@@ -277,6 +279,104 @@ const solutionUsesPad = (b: Board, start: [number, number, number], solution: Di
   return false;
 };
 
+/** Every tile some frog stands on while playing the solution, start included. */
+const tilesOnPath = (b: Board, start: [number, number, number], solution: Dir[]): Set<number> => {
+  let [a, f, c] = start;
+  let m = 0;
+  const used = new Set<number>([a, f]);
+  if (b.k === 3) used.add(c);
+  for (const d of solution) {
+    step(b, a, f, c, m, d);
+    a = at(out, 0);
+    f = at(out, 1);
+    c = at(out, 2);
+    m = at(out, 3);
+    used.add(a);
+    used.add(f);
+    if (b.k === 3) used.add(c);
+  }
+  return used;
+};
+
+/**
+ * Removes the part of the board the solution never touches, so players can see which tiles matter.
+ * Keeps every tile the frogs stand on in the shortest solution, a one-tile border around them,
+ * and any gap between kept tiles in the same row or column. Rocks and water left on the outside are
+ * dropped, since the edge does their job. The board is then cropped to the kept area and solved again,
+ * since missing tiles act like the pond's edge and can change the shortest solution. If the trimmed
+ * board can't be solved (possible only when an edge rock had been stopping Leap), the full board is kept.
+ */
+const trimPuzzle = (p: Puzzle): Puzzle => {
+  const n = p.n;
+  const b = makeBoard(n, p.frogCount, p.tiles);
+  const used = tilesOnPath(b, p.frogs, p.solution);
+  const keep = new Uint8Array(n * n);
+  for (const i of used) keep[i] = 1;
+  // A one-tile border around the path, so the shape doesn't give the solution away.
+  for (const i of used) {
+    for (let d = 0; d < 4; d++) {
+      const j = neighbour(b, i, at(DX, d), at(DY, d));
+      if (j >= 0) keep[j] = 1;
+    }
+  }
+  // Fill gaps: a cell with kept cells on both sides in its row or column comes back.
+  for (let pass = 0; pass < 2; pass++) {
+    const filled = keep.slice();
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        if (keep[y * n + x]) continue;
+        let left = false, right = false, up = false, down = false;
+        for (let k = 0; k < x; k++) left ||= keep[y * n + k] === 1;
+        for (let k = x + 1; k < n; k++) right ||= keep[y * n + k] === 1;
+        for (let k = 0; k < y; k++) up ||= keep[k * n + x] === 1;
+        for (let k = y + 1; k < n; k++) down ||= keep[k * n + x] === 1;
+        if ((left && right) || (up && down)) filled[y * n + x] = 1;
+      }
+    }
+    keep.set(filled);
+  }
+  // Rocks and water on the outside of the board do the same job as the edge, so they go too.
+  // Removing one can leave another on the edge, so repeat until none are left.
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (let i = 0; i < n * n; i++) {
+      const t = at(p.tiles, i);
+      if (!keep[i] || (t !== ROCK && t !== WATER)) continue;
+      for (let d = 0; d < 4; d++) {
+        const j = neighbour(b, i, at(DX, d), at(DY, d));
+        if (j < 0 || !keep[j]) {
+          keep[i] = 0;
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
+  // Crop to the kept area, as a square so the rest of the code can keep using n×n boards.
+  let x0 = n, y0 = n, x1 = -1, y1 = -1;
+  for (let i = 0; i < n * n; i++) {
+    if (!keep[i]) continue;
+    const x = i % n;
+    const y = Math.floor(i / n);
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+  }
+  const m = Math.max(x1 - x0, y1 - y0) + 1;
+  const tiles = new Array<number>(m * m).fill(VOID);
+  const map = (i: number) => (Math.floor(i / n) - y0) * m + ((i % n) - x0);
+  for (let i = 0; i < n * n; i++) {
+    const x = i % n;
+    const y = Math.floor(i / n);
+    if (keep[i] && x - x0 < m && y - y0 < m) tiles[map(i)] = at(p.tiles, i);
+  }
+  const frogs: [number, number, number] = [map(p.frogs[0]), map(p.frogs[1]), map(p.frogs[2])];
+  const solution = solveBoard(makeBoard(m, p.frogCount, tiles), frogs[0], frogs[1], frogs[2], 0);
+  if (!solution) return p;
+  return { n: m, frogCount: p.frogCount, tiles, frogs, par: solution.length, solution };
+};
+
 /** [minimum, extra]: the generator picks minimum + a random 0..extra-1. */
 type Count = [number, number];
 
@@ -292,6 +392,8 @@ export type LevelConfig = {
   ease: [number, number];
   /** The shortest solution must cross a lily pad. */
   needPad?: boolean;
+  /** Fewest rocks and water tiles the trimmed board must still have. */
+  obstacles?: number;
 };
 
 /**
@@ -305,7 +407,7 @@ export const makePuzzle = (seed: number, cfg: LevelConfig): Puzzle | null => {
   const count = (v: Count): number => v[0] + Math.floor(random() * v[1]);
   let best: Puzzle | null = null;
   let bestDistance = Infinity;
-  for (let attempt = 0; attempt < 900; attempt++) {
+  for (let attempt = 0; attempt < 3000; attempt++) {
     const tiles = new Array<number>(nn).fill(GRASS);
     const cells = Array.from({ length: nn }, (_, i) => i);
     for (let i = nn - 1; i > 0; i--) {
@@ -326,14 +428,20 @@ export const makePuzzle = (seed: number, cfg: LevelConfig): Puzzle | null => {
     const flip = take();
     // With two frogs, Leap sits on Hop's start and never moves; it's ignored.
     const frogs: [number, number, number] = [hop, flip, k === 2 ? hop : take()];
-    const b = makeBoard(cfg.n, k, tiles);
-    const solution = solveBoard(b, frogs[0], frogs[1], frogs[2], 0);
-    if (!solution || solution.length < cfg.par[0]) continue;
-    const puzzle: Puzzle = { n: cfg.n, frogCount: k, tiles, frogs, par: solution.length, solution };
+    const full = solveBoard(makeBoard(cfg.n, k, tiles), frogs[0], frogs[1], frogs[2], 0);
+    if (!full || full.length < cfg.par[0]) continue;
+    // Grade the trimmed board, since that's what players see.
+    const puzzle = trimPuzzle({ n: cfg.n, frogCount: k, tiles, frogs, par: full.length, solution: full });
+    const { solution } = puzzle;
+    if (solution.length < cfg.par[0]) continue;
+    const b = makeBoard(puzzle.n, k, puzzle.tiles);
+    const start = puzzle.frogs;
     let distance = Math.max(0, solution.length - cfg.par[1]);
-    if (cfg.needPad && !solutionUsesPad(b, frogs, solution)) distance += 3;
+    if (cfg.needPad && !solutionUsesPad(b, start, solution)) distance += 3;
+    const obstacles = puzzle.tiles.filter((t) => t === ROCK || t === WATER).length;
+    distance += Math.max(0, (cfg.obstacles ?? 0) - obstacles) * 2;
     if (distance === 0) {
-      const ease = casualSolveRate(b, frogs, solution.length, random);
+      const ease = casualSolveRate(b, start, solution.length, random);
       if (ease < cfg.ease[0]) distance = (cfg.ease[0] - ease) * 4;
       else if (ease > cfg.ease[1]) distance = (ease - cfg.ease[1]) * 4;
     }
@@ -354,58 +462,22 @@ export const makePuzzleSure = (seed: number, cfg: LevelConfig): Puzzle => {
   }
 };
 
-// Difficulty settings. Ease = share of casual-bot runs that solve it.
-export const DAILY_BANDS: Record<string, LevelConfig> = {
-  mon: { n: 5, rocks: [1, 3], water: [1, 2], pads: [0, 1], par: [3, 5], ease: [0.6, 1] },
-  tue: { n: 5, rocks: [2, 3], water: [1, 2], pads: [0, 1], par: [4, 6], ease: [0.45, 1] },
-  wed: { n: 6, rocks: [2, 3], water: [1, 3], pads: [1, 1], par: [4, 7], ease: [0.35, 1] },
-  thu: { n: 6, rocks: [3, 3], water: [1, 3], pads: [1, 2], par: [5, 8], ease: [0.25, 1] },
-  fri: { n: 6, rocks: [3, 3], water: [2, 3], pads: [1, 2], par: [6, 9], ease: [0.12, 0.7] },
-  sat: { n: 7, rocks: [4, 3], water: [2, 3], pads: [1, 2], par: [7, 11], ease: [0.05, 0.5] },
-  sun: { n: 7, rocks: [4, 4], water: [2, 4], pads: [1, 3], par: [8, 13], ease: [0, 0.3] },
+// Every day has one puzzle per difficulty. Ease = share of casual-bot runs that solve it.
+export const DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+export type Difficulty = (typeof DIFFICULTIES)[number];
+
+export const isDifficulty = (v: unknown): v is Difficulty => DIFFICULTIES.some((d) => d === v);
+
+export const DIFFICULTY_LABELS: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+
+export const DIFFICULTY_CONFIG: Record<Difficulty, LevelConfig> = {
+  // Easy uses only Hop and Flip.
+  easy: { frogCount: 2, n: 5, rocks: [2, 3], water: [1, 2], pads: [0, 1], par: [3, 5], ease: [0.65, 1], obstacles: 2 },
+  medium: { n: 6, rocks: [2, 3], water: [1, 3], pads: [0, 2], par: [4, 7], ease: [0.3, 0.6], obstacles: 2 },
+  hard: { n: 7, rocks: [4, 3], water: [2, 3], pads: [1, 2], par: [6, 10], ease: [0.15, 0.35], obstacles: 3 },
 };
 
-/** Indexed by UTC weekday, Sunday = 0. */
-export const DAYS = [
-  { name: 'Sunday', band: 'sun', feel: 'hard' },
-  { name: 'Monday', band: 'mon', feel: 'gentle' },
-  { name: 'Tuesday', band: 'tue', feel: 'easy' },
-  { name: 'Wednesday', band: 'wed', feel: 'medium' },
-  { name: 'Thursday', band: 'thu', feel: 'medium' },
-  { name: 'Friday', band: 'fri', feel: 'tricky' },
-  { name: 'Saturday', band: 'sat', feel: 'hard' },
-] as const;
-
-export const PRACTICE_BANDS = { easy: 'mon', medium: 'wed', hard: 'sat' } as const;
-export type PracticeLevel = keyof typeof PRACTICE_BANDS;
-
-export const LESSONS: { seed: number; title: string; text: string; cfg: LevelConfig }[] = [
-  {
-    seed: 3,
-    title: 'Meet the frogs',
-    text: 'Press any arrow and watch. Hop goes the way you press, Flip goes the opposite way, and Leap jumps two tiles. Get all three onto one tile.',
-    cfg: { n: 5, rocks: [0, 1], water: [0, 1], pads: [0, 1], par: [2, 2], ease: [0.7, 1] },
-  },
-  {
-    seed: 5,
-    title: 'Bump!',
-    text: 'A frog that hits a rock or the edge of the pond stays put while the others keep moving. Bumping is how you pull frogs together.',
-    cfg: { n: 5, rocks: [1, 2], water: [0, 1], pads: [0, 1], par: [2, 3], ease: [0.6, 1] },
-  },
-  {
-    seed: 7,
-    title: 'Water',
-    text: 'Hop and Flip can’t swim, so water stops them like a rock. Leap can jump right over it, but can’t land in it.',
-    cfg: { n: 5, rocks: [0, 1], water: [2, 2], pads: [0, 1], par: [2, 4], ease: [0.5, 1] },
-  },
-  {
-    seed: 9,
-    title: 'Lily pads',
-    text: 'Any frog can land on a lily pad. When the last frog hops off, the pad sinks. Cross it at the right moment.',
-    cfg: { n: 5, rocks: [0, 2], water: [1, 2], pads: [1, 1], par: [3, 4], ease: [0.4, 1], needPad: true },
-  },
-];
-
+/** Two-frog (Hop and Flip only) levels from earlier playtesting. Not used in the game right now. */
 export const DUO_LEVELS: { label: string; cfg: LevelConfig }[] = [
   { label: 'easy', cfg: { frogCount: 2, n: 5, rocks: [1, 2], water: [0, 2], pads: [0, 1], par: [2, 3], ease: [0.7, 1] } },
   { label: 'easy', cfg: { frogCount: 2, n: 5, rocks: [1, 3], water: [1, 2], pads: [0, 1], par: [3, 4], ease: [0.6, 1] } },
@@ -425,15 +497,16 @@ const EPOCH = Date.UTC(2026, 11, 1);
 export const dayNumberOf = (date: Date): number =>
   Math.round((Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) - EPOCH) / 864e5) + 1;
 
-export const dayInfo = (dayNumber: number): { dayNumber: number; name: string; feel: string; band: string } => {
+/** Indexed by UTC weekday, Sunday = 0. */
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
+
+export const dayInfo = (dayNumber: number): { dayNumber: number; name: string } => {
   const weekday = new Date(EPOCH + (dayNumber - 1) * 864e5).getUTCDay();
-  const day = DAYS[weekday] ?? DAYS[1];
-  return { dayNumber, name: day.name, feel: day.feel, band: day.band };
+  return { dayNumber, name: DAY_NAMES[weekday] ?? '' };
 };
 
-export const dailyPuzzle = (dayNumber: number): Puzzle => {
-  const info = dayInfo(dayNumber);
-  const cfg = DAILY_BANDS[info.band] ?? DAILY_BANDS.mon;
-  if (!cfg) throw new Error('Missing daily band');
-  return makePuzzleSure(dayNumber * 7919 + 101, cfg);
-};
+const SEED_OFFSET: Record<Difficulty, number> = { easy: 0, medium: 1_000_003, hard: 2_000_029 };
+
+/** The puzzle for one day and difficulty. Everyone gets the same one. */
+export const dailyPuzzle = (dayNumber: number, difficulty: Difficulty): Puzzle =>
+  makePuzzleSure(dayNumber * 7919 + 101 + SEED_OFFSET[difficulty], DIFFICULTY_CONFIG[difficulty]);

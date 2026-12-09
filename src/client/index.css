@@ -1,3 +1,4 @@
+@import '@fontsource-variable/fredoka';
 @import 'tailwindcss';
 
 @theme {
@@ -11,12 +12,278 @@
   --color-hop: #45c25a;
   --color-flip: #e7609f;
   --color-leap: #f4b93a;
-  --font-display: ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', 'Nunito', system-ui, sans-serif;
-  --font-sans: 'Nunito', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Taken from the tiles: grass top, its dark lip, and the dirt side. */
+  --color-grass: #94cc52;
+  --color-grass-lip: #5e9a2f;
+  --color-dirt: #d68a4c;
+  --color-dirt-dark: #a8612c;
+  --color-cream: #fff4d9;
+  --color-bark: #6b3f1d;
+  --color-easy: #94cc52;
+  --color-medium: #ffc94a;
+  --color-hard: #ff7a5c;
+  --font-display:
+    'Fredoka Variable', ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold',
+    'Nunito', 'Trebuchet MS', system-ui, sans-serif;
+  --font-sans:
+    'Nunito', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    sans-serif;
 }
 
 body.pond {
   color-scheme: dark;
-  background: radial-gradient(120% 80% at 30% 15%, #155a5e 0%, var(--color-pond) 60%) fixed, var(--color-pond);
+  background:
+    radial-gradient(120% 80% at 30% 15%, #155a5e 0%, var(--color-pond) 60%)
+      fixed,
+    var(--color-pond);
   color: var(--color-ink);
+}
+
+@layer components {
+  /* Chunky buttons built like a board tile: a flat top with a thick edge underneath. */
+  .tile-btn {
+    --top: var(--color-cream);
+    --lip: #ecd9ad;
+    --side: var(--color-dirt);
+    --text: var(--color-bark);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 2.9rem;
+    padding: 0 1rem;
+    border-radius: 1rem;
+    border: 0;
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--top) 85%, white) 0%,
+      var(--top) 55%
+    );
+    color: var(--text);
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 1.05rem;
+    letter-spacing: 0.01em;
+    box-shadow:
+      0 3px 0 var(--lip),
+      0 7px 0 var(--side),
+      0 11px 14px rgba(0, 0, 0, 0.28);
+    transform: translateY(0);
+    transition:
+      transform 90ms ease,
+      box-shadow 90ms ease,
+      filter 120ms ease;
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tile-btn:hover:not(:disabled) {
+    filter: brightness(1.05);
+    transform: translateY(-1px);
+  }
+  .tile-btn:active:not(:disabled) {
+    transform: translateY(5px);
+    box-shadow:
+      0 1px 0 var(--lip),
+      0 2px 0 var(--side),
+      0 4px 6px rgba(0, 0, 0, 0.25);
+  }
+  .tile-btn:disabled {
+    cursor: default;
+    opacity: 0.5;
+    filter: saturate(0.6);
+  }
+  .tile-btn:focus-visible {
+    outline: 3px solid var(--color-medium);
+    outline-offset: 4px;
+  }
+  .tile-btn svg {
+    width: 1.25em;
+    height: 1.25em;
+    flex: none;
+  }
+  /* Painted icons from the art read a little bigger than line icons. */
+  .tile-btn > img {
+    width: 1.6em;
+    height: 1.6em;
+    margin-block: -0.2em;
+    flex: none;
+  }
+  .tile-btn-grass {
+    --top: var(--color-grass);
+    --lip: var(--color-grass-lip);
+    --text: #fff;
+    text-shadow: 0 2px 0 rgba(47, 90, 26, 0.55);
+  }
+  .tile-btn-gold {
+    --top: var(--color-medium);
+    --lip: #d9a128;
+    --side: var(--color-dirt-dark);
+    --text: #5a3500;
+  }
+  .tile-btn-coral {
+    --top: var(--color-hard);
+    --lip: #d9573c;
+    --side: #9c3a24;
+    --text: #fff;
+    text-shadow: 0 2px 0 rgba(120, 30, 15, 0.5);
+  }
+  .tile-btn-round {
+    width: 2.9rem;
+    padding: 0;
+    border-radius: 999px;
+  }
+  /* Narrow phones: less padding so three buttons fit side by side. */
+  @media (max-width: 480px) {
+    .tile-btn {
+      gap: 0.3rem;
+      padding: 0 0.55rem;
+      font-size: 0.95rem;
+      border-radius: 0.9rem;
+    }
+    .tile-btn svg {
+      width: 1.1em;
+      height: 1.1em;
+    }
+    .tile-btn > img {
+      width: 1.4em;
+      height: 1.4em;
+    }
+  }
+  .tile-btn-small {
+    width: 2.4rem;
+    min-height: 2.4rem;
+    font-size: 0.9rem;
+  }
+
+  /* The game name, raised like it's sitting on a tile. */
+  .wordmark {
+    font-family: var(--font-display);
+    font-weight: 900;
+    letter-spacing: -0.01em;
+    line-height: 1;
+    color: var(--color-cream);
+    text-shadow:
+      0 2px 0 var(--color-grass),
+      0 4px 0 var(--color-grass-lip),
+      0 8px 12px rgba(0, 0, 0, 0.35);
+  }
+
+  /* The same raised lettering, for light cards. */
+  .wordmark-light {
+    font-family: var(--font-display);
+    font-weight: 900;
+    line-height: 1.05;
+    color: #6fb236;
+    text-shadow:
+      0 2px 0 var(--color-grass-lip),
+      0 5px 8px rgba(107, 63, 29, 0.2);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.22rem 0.7rem;
+    border-radius: 999px;
+    background: rgba(4, 28, 30, 0.45);
+    box-shadow: inset 0 0 0 1px rgba(180, 230, 215, 0.14);
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 0.85rem;
+    color: var(--color-mute);
+    white-space: nowrap;
+  }
+
+  /* A cream card with a dirt edge, for popups. */
+  .card {
+    background: linear-gradient(180deg, #fffaf0, var(--color-cream));
+    color: var(--color-bark);
+    border-radius: 1.75rem;
+    box-shadow:
+      0 6px 0 #ecd9ad,
+      0 12px 0 var(--color-dirt),
+      0 22px 40px rgba(0, 0, 0, 0.45);
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pop-in {
+  animation: pop-in 260ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+/* Screens ease in rather than snapping on. */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.fade-in {
+  animation: fade-in 320ms ease-out both;
+}
+
+/* Result stars pop in one after another. */
+@keyframes star-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-30deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.25) rotate(8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.star-pop {
+  display: inline-block;
+  animation: star-pop 420ms cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+
+/* The title page frogs hop once when the pointer comes over them. */
+@keyframes hop-once {
+  0%,
+  100% {
+    transform: none;
+  }
+  15% {
+    transform: translateY(2%) scale(1.06, 0.92);
+  }
+  45% {
+    transform: translateY(-22%) scale(0.95, 1.07);
+  }
+  80% {
+    transform: translateY(1%) scale(1.04, 0.96);
+  }
+}
+.hop-on-hover:hover {
+  animation: hop-once 520ms ease-out;
+}
+
+/* Players who ask for less motion get no screen animations. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
 }

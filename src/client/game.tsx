@@ -1,100 +1,74 @@
 import './index.css';
 
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createRoot } from 'react-dom/client';
-import { showToast } from '@devvit/web/client';
-import type { CompleteRequest, CompleteResponse, DailyStats, InitResponse } from '../shared/api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { exitExpandedMode, showToast } from '@devvit/web/client';
+import type {
+  CompleteRequest,
+  CompleteResponse,
+  DailyStats,
+  InitResponse,
+} from '../shared/api';
 import {
+  DIFFICULTIES,
   DIR_GLYPHS,
-  DUO_LEVELS,
-  FROG_NAMES,
-  LESSONS,
-  PRACTICE_BANDS,
-  DAILY_BANDS,
+  DIFFICULTY_LABELS,
   dailyPuzzle,
   dayInfo,
   dayNumberOf,
   isStacked,
-  makePuzzleSure,
   move,
   solveFrom,
   startState,
+  type Difficulty,
   type Dir,
   type GameState,
-  type PracticeLevel,
   type Puzzle,
 } from '../shared/leapfrog';
 import { Board } from './game/Board';
-
-type Mode =
-  | { kind: 'daily' }
-  | { kind: 'tutorial'; index: number }
-  | { kind: 'practice'; level: PracticeLevel; seed: number }
-  | { kind: 'duo'; index: number };
+import { frogFacing, sameState, winDelay } from './game/play';
+import { Countdown } from './Countdown';
+import {
+  BackIcon,
+  FlameIcon,
+  HintIcon,
+  RestartIcon,
+  SoundIcon,
+  StarIcon,
+  UndoIcon,
+} from './icons';
+import { localProgress, recordLocal } from './progress';
+import { isMuted, setMuted, sounds } from './sound';
 
 type Daily = {
   dayNumber: number;
   dayName: string;
-  feel: string;
-  puzzle: Puzzle;
-  best: number | null;
-  stats: DailyStats | null;
-  /** False when the server couldn't be reached and the puzzle was made on this device. */
+  /** Filled in by the server, or made on this device one at a time when offline. */
+  puzzles: Partial<Record<Difficulty, Puzzle>>;
+  best: Record<Difficulty, number | null>;
+  stats: Record<Difficulty, DailyStats> | null;
+  /** False when the server couldn't be reached and the puzzles are made on this device. */
   online: boolean;
+  /** Days in a row with a stacked puzzle. */
+  streak: number;
 };
 
 type Game = {
-  mode: Mode;
   puzzle: Puzzle;
   history: GameState[];
   moves: Dir[];
   hints: number;
 };
 
-const TUTORIAL_KEY = 'leapfrog-tutorial-done';
-const DEFAULT_MESSAGE = 'Hover an arrow to see where each frog will land.';
-const DEAD_END = 'Dead end: there is no way to stack from here. Press Undo to step back.';
+/** The current hint: a move to try, or 'dead' when no solution is left from here. */
+type Hint = Dir | 'dead' | null;
 
-const storage = {
-  get: (key: string) => {
-    try {
-      return window.localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  set: (key: string, value: string) => {
-    try {
-      window.localStorage.setItem(key, value);
-    } catch {
-      // Storage can be blocked inside the Reddit iframe; the tutorial just shows again.
-    }
-  },
+const NO_BEST: Record<Difficulty, number | null> = {
+  easy: null,
+  medium: null,
+  hard: null,
 };
 
-const isPracticeLevel = (v: string): v is PracticeLevel => v in PRACTICE_BANDS;
-
-const puzzleForMode = (mode: Mode, daily: Daily | null): Puzzle | null => {
-  switch (mode.kind) {
-    case 'daily':
-      return daily?.puzzle ?? null;
-    case 'tutorial': {
-      const lesson = LESSONS[mode.index];
-      return lesson ? makePuzzleSure(lesson.seed * 7919 + 101, lesson.cfg) : null;
-    }
-    case 'duo': {
-      const level = DUO_LEVELS[mode.index];
-      return level ? makePuzzleSure(104746, level.cfg) : null;
-    }
-    case 'practice': {
-      const cfg = DAILY_BANDS[PRACTICE_BANDS[mode.level]];
-      return cfg ? makePuzzleSure(mode.seed, cfg) : null;
-    }
-  }
-};
-
-const newGame = (mode: Mode, puzzle: Puzzle): Game => ({
-  mode,
+const newGame = (puzzle: Puzzle): Game => ({
   puzzle,
   history: [startState(puzzle)],
   moves: [],
@@ -103,48 +77,71 @@ const newGame = (mode: Mode, puzzle: Puzzle): Game => ({
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-const button =
-  'min-h-11 px-3.5 rounded-2xl border border-line bg-pond-2 font-semibold text-ink cursor-pointer transition-colors hover:bg-[#1a5f60] active:translate-y-px disabled:opacity-45 disabled:cursor-default disabled:translate-y-0 focus-visible:outline-3 focus-visible:outline-gold focus-visible:outline-offset-2';
-const goldButton = `${button} !bg-gold !border-gold !text-[#2e2000] hover:!bg-[#ffcb5c]`;
+/** One star for solving, two within 2 of par, three for par. */
+const starsFor = (moves: number, par: number) =>
+  moves <= par ? 3 : moves <= par + 2 ? 2 : 1;
 
-export const App = () => {
+const nextDifficulty = (d: Difficulty): Difficulty | null =>
+  DIFFICULTIES[DIFFICULTIES.indexOf(d) + 1] ?? null;
+
+/** The chip colour for each difficulty, matching the title page buttons. */
+const DIFFICULTY_CHIP: Record<Difficulty, string> = {
+  easy: 'bg-easy text-[#24400f]',
+  medium: 'bg-medium text-[#4a2c00]',
+  hard: 'bg-hard text-white',
+};
+
+type AppProps = {
+  /** The difficulty picked on the main screen. */
+  start: Difficulty;
+};
+
+export const App = ({ start }: AppProps) => {
   const [daily, setDaily] = useState<Daily | null>(null);
-  // New players start with the tutorial while today's puzzle loads.
-  const [game, setGame] = useState<Game | null>(() => {
-    if (storage.get(TUTORIAL_KEY)) return null;
-    const mode: Mode = { kind: 'tutorial', index: 0 };
-    const puzzle = puzzleForMode(mode, null);
-    return puzzle ? newGame(mode, puzzle) : null;
-  });
-  const [animation, setAnimation] = useState<{ id: number; from: GameState } | null>(null);
-  const [message, setMessage] = useState(DEFAULT_MESSAGE);
-  const [preview, setPreview] = useState<Dir | null>(null);
-  const [hintDir, setHintDir] = useState<Dir | null>(null);
+  const [difficulty, setDifficulty] = useState<Difficulty>(start);
+  // Each difficulty keeps its own game, so moving on to the next one and back doesn't lose progress.
+  const [games, setGames] = useState<Partial<Record<Difficulty, Game>>>({});
+  const [animation, setAnimation] = useState<{
+    id: number;
+    from: GameState;
+  } | null>(null);
   const [winOpen, setWinOpen] = useState(false);
-  const [practiceLevel, setPracticeLevel] = useState<PracticeLevel>('medium');
+  const [hint, setHint] = useState<Hint>(null);
+  const [bump, setBump] = useState<{ id: number; dir: Dir } | null>(null);
+  const [muted, setMutedState] = useState(isMuted);
   const moveId = useRef(0);
   const winTimer = useRef(0);
 
-  const start = useCallback(
-    (mode: Mode, dailyData: Daily | null = daily) => {
-      const puzzle = puzzleForMode(mode, dailyData);
-      if (!puzzle) return;
-      window.clearTimeout(winTimer.current);
-      setGame(newGame(mode, puzzle));
-      setAnimation(null);
-      setPreview(null);
-      setHintDir(null);
-      setWinOpen(false);
-      if (mode.kind === 'daily' && dailyData?.best != null) {
-        setMessage(`You stacked today's puzzle in ${dailyData.best}. Go for the par star, or try a practice puzzle.`);
-      } else {
-        setMessage(DEFAULT_MESSAGE);
-      }
-    },
-    [daily]
+  const game = games[difficulty] ?? null;
+  const setGame = useCallback(
+    (d: Difficulty, g: Game) => setGames((all) => ({ ...all, [d]: g })),
+    []
   );
 
-  // Load today's puzzle from the server.
+  /** Shows a difficulty, making its puzzle on this device first if needed. */
+  const open = useCallback(
+    (d: Difficulty, data: Daily | null = daily) => {
+      if (!data) return;
+      window.clearTimeout(winTimer.current);
+      setDifficulty(d);
+      setAnimation(null);
+      setWinOpen(false);
+      setHint(null);
+      if (games[d]) return;
+      let puzzle = data.puzzles[d];
+      if (!puzzle) {
+        puzzle = dailyPuzzle(data.dayNumber, d);
+        const made = puzzle;
+        setDaily((cur) =>
+          cur ? { ...cur, puzzles: { ...cur.puzzles, [d]: made } } : cur
+        );
+      }
+      setGame(d, newGame(puzzle));
+    },
+    [daily, games, setGame]
+  );
+
+  // Load today's puzzles from the server.
   useEffect(() => {
     const load = async () => {
       let data: Daily;
@@ -155,20 +152,30 @@ export const App = () => {
         data = {
           dayNumber: init.dayNumber,
           dayName: init.dayName,
-          feel: init.feel,
-          puzzle: init.puzzle,
+          puzzles: init.puzzles,
           best: init.best,
           stats: init.stats,
           online: true,
+          streak: Math.max(init.streak, localProgress(init.dayNumber).streak),
         };
       } catch (err) {
-        console.error('Could not load the daily puzzle, making it on this device instead', err);
+        console.error(
+          'Could not load the daily puzzles, making them on this device instead',
+          err
+        );
         const day = dayNumberOf(new Date());
-        const info = dayInfo(day);
-        data = { dayNumber: day, dayName: info.name, feel: info.feel, puzzle: dailyPuzzle(day), best: null, stats: null, online: false };
+        data = {
+          dayNumber: day,
+          dayName: dayInfo(day).name,
+          puzzles: {},
+          best: NO_BEST,
+          stats: null,
+          online: false,
+          streak: localProgress(day).streak,
+        };
       }
       setDaily(data);
-      if (storage.get(TUTORIAL_KEY)) start({ kind: 'daily' }, data);
+      open(start, data);
     };
     void load();
     // Runs once on open.
@@ -176,22 +183,12 @@ export const App = () => {
   }, []);
 
   const puzzle = game?.puzzle ?? null;
-  const current = game ? game.history[game.history.length - 1] ?? null : null;
+  const current = game ? (game.history[game.history.length - 1] ?? null) : null;
   const won = puzzle && current ? isStacked(puzzle, current) : false;
 
-  const ringDir = preview ?? hintDir;
-  const ring = useMemo(
-    () => (puzzle && current && ringDir !== null && !won ? move(puzzle, current, ringDir) : null),
-    [puzzle, current, ringDir, won]
-  );
-  const previewDeadEnd = useMemo(
-    () => (puzzle && ring && preview !== null ? solveFrom(puzzle, ring) === null : false),
-    [puzzle, ring, preview]
-  );
-
-  const submitDaily = useCallback(async (moves: Dir[]) => {
+  const submit = useCallback(async (d: Difficulty, moves: Dir[]) => {
     try {
-      const body: CompleteRequest = { moves };
+      const body: CompleteRequest = { difficulty: d, moves };
       const res = await fetch('/api/complete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -199,95 +196,113 @@ export const App = () => {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: CompleteResponse = await res.json();
-      setDaily((d) => (d ? { ...d, best: data.best, stats: data.stats } : d));
+      setDaily((cur) =>
+        cur
+          ? {
+              ...cur,
+              best: { ...cur.best, [d]: data.best },
+              stats: cur.stats ? { ...cur.stats, [d]: data.stats } : cur.stats,
+              streak: Math.max(cur.streak, data.streak),
+            }
+          : cur
+      );
     } catch (err) {
       console.error('Could not record the result', err);
     }
   }, []);
 
   const doMove = useCallback(
-    (d: Dir) => {
+    (dir: Dir) => {
       if (!game || !current || won) return;
-      const next = move(game.puzzle, current, d);
-      const moves = [...game.moves, d];
-      setGame({ ...game, history: [...game.history, next], moves });
-      moveId.current++;
-      setAnimation({ id: moveId.current, from: current });
-      setHintDir(null);
-      if (isStacked(game.puzzle, next)) {
-        setMessage(game.puzzle.frogCount === 2 ? 'Both frogs stacked.' : 'All three frogs stacked.');
-        winTimer.current = window.setTimeout(() => setWinOpen(true), 280);
-        if (game.mode.kind === 'tutorial' && game.mode.index === LESSONS.length - 1) storage.set(TUTORIAL_KEY, 'done');
-        if (game.mode.kind === 'daily' && daily?.online) void submitDaily(moves);
+      const next = move(game.puzzle, current, dir);
+      // A press where every frog is blocked changes nothing, so it doesn't count as a move.
+      if (sameState(current, next)) {
+        setBump((b) => ({ id: (b?.id ?? 0) + 1, dir }));
         return;
       }
-      const f = next.frogs;
-      const blocked = [0, 1, 2]
-        .filter((k) => k < game.puzzle.frogCount && current.frogs[k] === f[k])
-        .map((k) => FROG_NAMES[k] ?? '');
-      const pair = game.puzzle.frogCount === 3 && (f[0] === f[1] || f[0] === f[2] || f[1] === f[2]);
-      if (!solveFrom(game.puzzle, next)) setMessage(DEAD_END);
-      else if (pair) setMessage('Two frogs stacked. One to go!');
-      else setMessage(blocked.length ? `${blocked.join(' and ')} bumped and stayed put.` : 'Nice hop.');
+      const moves = [...game.moves, dir];
+      setGame(difficulty, { ...game, history: [...game.history, next], moves });
+      moveId.current++;
+      setAnimation({ id: moveId.current, from: current });
+      setHint(null);
+      if (isStacked(game.puzzle, next)) {
+        winTimer.current = window.setTimeout(
+          () => setWinOpen(true),
+          winDelay()
+        );
+        if (daily) {
+          const result = moves.length <= game.puzzle.par ? 'perfect' : 'solved';
+          const streak = recordLocal(daily.dayNumber, difficulty, result);
+          setDaily((cur) =>
+            cur ? { ...cur, streak: Math.max(cur.streak, streak) } : cur
+          );
+        }
+        if (daily?.online) void submit(difficulty, moves);
+        else {
+          // Offline: remember the best on this device for this visit.
+          setDaily((cur) => {
+            if (!cur) return cur;
+            const prev = cur.best[difficulty];
+            return {
+              ...cur,
+              best: {
+                ...cur.best,
+                [difficulty]:
+                  prev === null ? moves.length : Math.min(prev, moves.length),
+              },
+            };
+          });
+        }
+      }
     },
-    [game, current, won, daily?.online, submitDaily]
+    [game, current, won, difficulty, daily, submit, setGame]
   );
 
   const undo = useCallback(() => {
     if (!game || game.history.length < 2) return;
     window.clearTimeout(winTimer.current);
-    setGame({ ...game, history: game.history.slice(0, -1), moves: game.moves.slice(0, -1) });
+    setGame(difficulty, {
+      ...game,
+      history: game.history.slice(0, -1),
+      moves: game.moves.slice(0, -1),
+    });
     setAnimation(null);
-    setHintDir(null);
     setWinOpen(false);
-    setMessage('Undone.');
-  }, [game]);
+    setHint(null);
+  }, [game, difficulty, setGame]);
 
   const reset = useCallback(() => {
     if (!game) return;
     window.clearTimeout(winTimer.current);
-    setGame(newGame(game.mode, game.puzzle));
+    // Hints used still count after a restart.
+    setGame(difficulty, { ...newGame(game.puzzle), hints: game.hints });
     setAnimation(null);
-    setHintDir(null);
     setWinOpen(false);
-    setMessage('Back to the start.');
-  }, [game]);
+    setHint(null);
+  }, [game, difficulty, setGame]);
 
-  const hint = () => {
+  const showHint = useCallback(() => {
     if (!game || !current || won) return;
-    const path = solveFrom(game.puzzle, current);
-    const first = path?.[0];
-    if (!path || first === undefined) {
-      setMessage(DEAD_END);
+    const first = solveFrom(game.puzzle, current)?.[0];
+    if (first === undefined) {
+      setHint('dead');
       return;
     }
-    setGame({ ...game, hints: game.hints + 1 });
-    setHintDir(first);
-    setMessage(`Try ${DIR_GLYPHS[first]}. You can stack in ${plural(path.length, 'more move')} from here.`);
-  };
-
-  const next = () => {
-    if (!game) return;
-    const m = game.mode;
-    if (m.kind === 'tutorial') {
-      if (m.index < LESSONS.length - 1) start({ kind: 'tutorial', index: m.index + 1 });
-      else start({ kind: 'daily' });
-    } else if (m.kind === 'duo') start({ kind: 'duo', index: (m.index + 1) % DUO_LEVELS.length });
-    else start({ kind: 'practice', level: m.kind === 'practice' ? m.level : 'easy', seed: Math.floor(Math.random() * 1e9) });
-  };
+    setGame(difficulty, { ...game, hints: game.hints + 1 });
+    setHint(first);
+  }, [game, current, won, difficulty, setGame]);
 
   const copyResult = async () => {
-    if (!game) return;
-    const m = game.mode;
+    if (!game || !daily) return;
     const n = game.moves.length;
-    const head =
-      m.kind === 'daily'
-        ? `Leap Frog #${daily?.dayNumber ?? ''}`
-        : m.kind === 'duo'
-          ? `Leap Frog two-frog test ${m.index + 1}`
-          : `Leap Frog practice (${m.kind === 'practice' ? m.level : ''})`;
-    const frogs = game.puzzle.frogCount === 2 ? '🐸🐸' : '🐸🐸🐸';
-    const text = `${head} ${frogs}\nStacked in ${n} · par ${game.puzzle.par}${n <= game.puzzle.par ? ' ⭐' : ''}${game.hints ? ` · ${plural(game.hints, 'hint')}` : ''}`;
+    const stars = starsFor(n, game.puzzle.par);
+    const lines = [
+      `Leap Frog #${daily.dayNumber} · ${DIFFICULTY_LABELS[difficulty]} ${'🐸'.repeat(game.puzzle.frogCount)}`,
+      `${'⭐'.repeat(stars)}${'▫️'.repeat(3 - stars)} ${n} moves · par ${game.puzzle.par}${game.hints ? ` · ${plural(game.hints, 'hint')}` : ''}`,
+      game.moves.map((d) => DIR_GLYPHS[d]).join(''),
+    ];
+    if (daily.streak > 1) lines.push(`🔥 ${daily.streak}-day streak`);
+    const text = lines.join('\n');
     try {
       await navigator.clipboard.writeText(text);
       showToast('Result copied. Paste it in the comments!');
@@ -298,9 +313,19 @@ export const App = () => {
 
   // Keyboard controls
   useEffect(() => {
-    const keys: Record<string, Dir> = { arrowleft: 0, a: 0, arrowup: 1, w: 1, arrowright: 2, d: 2, arrowdown: 3, s: 3 };
+    const keys: Record<string, Dir> = {
+      arrowleft: 0,
+      a: 0,
+      arrowup: 1,
+      w: 1,
+      arrowright: 2,
+      d: 2,
+      arrowdown: 3,
+      s: 3,
+    };
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.target instanceof HTMLElement && ev.target.closest('select,input')) return;
+      if (ev.target instanceof HTMLElement && ev.target.closest('select,input'))
+        return;
       const k = ev.key.toLowerCase();
       const d = keys[k];
       if (d !== undefined) {
@@ -308,257 +333,246 @@ export const App = () => {
         doMove(d);
       } else if (k === 'z' || k === 'u') undo();
       else if (k === 'r') reset();
+      else if (k === 'h') showHint();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [doMove, undo, reset]);
+  }, [doMove, undo, reset, showHint]);
 
-  if (!game || !puzzle || !current) {
+  if (!daily || !game || !puzzle || !current) {
     return (
-      <div className="min-h-screen grid place-items-center font-display text-2xl text-mute">
-        <span className="animate-pulse">🐸 Loading the pond…</span>
+      <div className="h-full grid place-items-center font-display font-extrabold text-2xl text-mute">
+        <span className="flex items-center gap-3 animate-pulse">
+          <img src="frogs/hop-se.png" alt="" className="w-16" />
+          Loading the pond…
+        </span>
       </div>
     );
   }
 
-  const mode = game.mode;
-  const lesson = mode.kind === 'tutorial' ? LESSONS[mode.index] : null;
-  const duo = mode.kind === 'duo' ? DUO_LEVELS[mode.index] : null;
-  const subtitle =
-    mode.kind === 'daily'
-      ? daily
-        ? `Daily #${daily.dayNumber} · ${daily.dayName} · ${daily.feel}`
-        : 'Daily puzzle'
-      : mode.kind === 'tutorial'
-        ? `Tutorial ${mode.index + 1} of ${LESSONS.length}`
-        : mode.kind === 'duo'
-          ? `Two-frog playtest · ${mode.index + 1} of ${DUO_LEVELS.length} · ${duo?.label ?? ''}`
-          : `Practice · ${mode.level}`;
-
   const n = game.moves.length;
   const perfect = n <= puzzle.par;
-  const lastLesson = mode.kind === 'tutorial' && mode.index === LESSONS.length - 1;
-  let winNote = perfect ? 'You matched the fewest possible moves.' : `Nicely done. It can be solved in ${puzzle.par}, so undo if you want the par star.`;
+  let winNote = perfect
+    ? 'You matched the fewest possible moves.'
+    : `Nicely done. It can be solved in ${puzzle.par}, so undo if you want the par star.`;
   if (game.hints) winNote += ` ${plural(game.hints, 'hint')} used.`;
-  if (mode.kind === 'duo') winNote += ` Level ${mode.index + 1}: how did that feel?`;
-  if (mode.kind === 'tutorial') winNote = lastLesson ? 'Tutorial done! You know everything you need for the daily puzzle.' : 'You got it.';
-  const nextLabel =
-    mode.kind === 'tutorial'
-      ? lastLesson
-        ? "Play today's puzzle"
-        : 'Next lesson'
-      : mode.kind === 'duo'
-        ? mode.index < DUO_LEVELS.length - 1
-          ? 'Next level'
-          : 'Back to level 1'
-        : mode.kind === 'daily'
-          ? 'Try a practice puzzle'
-          : 'Another practice puzzle';
-
-  const shownMessage = preview !== null && previewDeadEnd ? 'Careful: that move leads to a dead end.' : message;
-
-  const dpad: { d: Dir; label: string }[] = [
-    { d: 0, label: 'Up-left' },
-    { d: 1, label: 'Up-right' },
-    { d: 3, label: 'Down-left' },
-    { d: 2, label: 'Down-right' },
-  ];
+  const facing = frogFacing(game);
+  const ring =
+    typeof hint === 'number' && !won ? move(puzzle, current, hint) : null;
+  const hintLabel =
+    hint === 'dead' ? (
+      'Dead end: undo'
+    ) : hint !== null ? (
+      <>
+        Try
+        <span className="text-2xl leading-none">{DIR_GLYPHS[hint]}</span>
+      </>
+    ) : (
+      <>
+        <HintIcon />
+        Hint
+      </>
+    );
+  const stats = daily.stats?.[difficulty] ?? null;
+  const following = nextDifficulty(difficulty);
 
   return (
-    <main className="mx-auto max-w-[1180px] px-4 pt-4 pb-10 font-sans">
-      <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1 mb-2">
-        <h1 className="m-0 font-display font-bold text-4xl sm:text-5xl tracking-tight">Leap Frog</h1>
-        <p className="m-0 font-semibold text-mute">{subtitle}</p>
+    <main className="fade-in mx-auto flex h-full max-w-[1180px] flex-col overflow-hidden px-4 pt-3 pb-4 font-sans">
+      <header className="mb-1 flex shrink-0 items-start gap-2.5 sm:gap-3">
+        {/* data-action lets the playtest copy, which has no expanded view, handle this too. */}
+        <button
+          className="tile-btn tile-btn-round shrink-0"
+          data-action="title"
+          aria-label="Back to levels"
+          title="Back to levels"
+          onClick={(e) => exitExpandedMode(e.nativeEvent)}
+        >
+          <BackIcon />
+        </button>
+        <div className="grid min-w-0 flex-1 gap-1.5">
+          <h1 className="wordmark m-0 whitespace-nowrap text-[1.9rem] sm:text-5xl">
+            Leap Frog
+          </h1>
+          <div className="flex items-center gap-1.5 pt-1">
+            <span className="chip">
+              #{daily.dayNumber}
+              <span className="hidden min-[400px]:inline">
+                · {daily.dayName}
+              </span>
+            </span>
+            <span className={`chip ${DIFFICULTY_CHIP[difficulty]}`}>
+              {DIFFICULTY_LABELS[difficulty]}
+            </span>
+            <button
+              className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-[rgba(4,28,30,.45)] text-mute shadow-[inset_0_0_0_1px_rgba(180,230,215,.14)] transition-colors hover:text-cream [&_svg]:size-4"
+              aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
+              aria-pressed={!muted}
+              title={muted ? 'Sound off' : 'Sound on'}
+              onClick={() => {
+                setMuted(!muted);
+                setMutedState(!muted);
+                if (muted) sounds.click();
+              }}
+            >
+              <SoundIcon on={!muted} />
+            </button>
+          </div>
+        </div>
+        <div
+          className="flex shrink-0 overflow-hidden rounded-2xl bg-[rgba(4,28,30,.45)] font-display tabular-nums shadow-[inset_0_0_0_1px_rgba(180,230,215,.14)]"
+          aria-live="polite"
+        >
+          <div className="grid min-w-12 place-items-center px-2 py-1.5 sm:min-w-16 sm:px-3">
+            <span className="text-[0.65rem] font-bold uppercase tracking-widest text-mute sm:text-[0.7rem]">
+              Moves
+            </span>
+            <b
+              className={`text-2xl leading-none sm:text-3xl ${n > puzzle.par ? 'text-hard' : 'text-cream'}`}
+            >
+              {n}
+            </b>
+          </div>
+          <div className="w-px bg-[rgba(180,230,215,.14)]" />
+          <div className="grid min-w-12 place-items-center px-2 py-1.5 sm:min-w-16 sm:px-3">
+            <span className="text-[0.65rem] font-bold uppercase tracking-widest text-mute sm:text-[0.7rem]">
+              Par
+            </span>
+            <b className="text-2xl leading-none text-medium sm:text-3xl">
+              {puzzle.par}
+            </b>
+          </div>
+        </div>
       </header>
 
-      {(lesson || duo) && (
-        <p className="mb-3 max-w-[760px] rounded-2xl bg-gold px-4 py-3 text-[#2e2000]">
-          <b className="font-display mr-1">{lesson ? lesson.title : 'Two-frog playtest'}</b>
-          {lesson ? lesson.text : 'Just Hop and Flip: get both frogs onto one tile. Levels go from easy (1) to very hard (10).'}
-          {lesson && (
-            <button
-              className="ml-2 underline font-semibold cursor-pointer"
-              onClick={() => {
-                storage.set(TUTORIAL_KEY, 'done');
-                start({ kind: 'daily' });
-              }}
-            >
-              Skip tutorial
-            </button>
-          )}
-        </p>
-      )}
+      <Board
+        puzzle={puzzle}
+        state={current}
+        animation={animation}
+        bump={bump}
+        won={won}
+        ring={ring}
+        facing={facing}
+        onSwipe={doMove}
+      />
 
-      <section className="grid gap-5 md:grid-cols-[minmax(0,1fr)_320px] items-start">
-        <Board puzzle={puzzle} state={current} animation={animation} ring={ring} onSwipe={doMove}>
-          {won && winOpen && (
-            <div className="absolute inset-0 grid place-items-center rounded-3xl bg-[rgba(6,34,36,.6)] p-4">
-              <div className="grid w-full max-w-[330px] gap-2.5 rounded-3xl border-2 border-gold bg-panel p-5 text-center">
-                <h2 className="m-0 font-display font-bold text-4xl">{perfect ? 'Perfect stack!' : 'Solved!'}</h2>
-                <p className="m-0 font-display font-semibold text-xl">
-                  {plural(n, 'move')} · par {puzzle.par}
-                  {perfect ? ' · ★' : ''}
-                </p>
-                <p className="m-0 text-mute">{winNote}</p>
-                {mode.kind === 'daily' && daily?.stats && (
-                  <p className="m-0 text-mute text-sm">
-                    {plural(daily.stats.solvers, 'player')} stacked today · {daily.stats.perfect} hit par
-                  </p>
-                )}
-                <button className={goldButton} onClick={next}>
-                  {nextLabel}
+      <div className="grid shrink-0 grid-cols-3 gap-2 pt-2 pb-2 sm:gap-3">
+        <button
+          className={`tile-btn ${hint === null ? 'tile-btn-grass' : 'tile-btn-gold'}`}
+          onClick={() => {
+            sounds.click();
+            showHint();
+          }}
+          disabled={won}
+        >
+          {hintLabel}
+        </button>
+        <button
+          className="tile-btn"
+          onClick={() => {
+            sounds.click();
+            undo();
+          }}
+          disabled={game.history.length < 2}
+        >
+          <UndoIcon />
+          Undo
+        </button>
+        <button
+          className="tile-btn"
+          onClick={() => {
+            sounds.click();
+            reset();
+          }}
+          disabled={game.history.length < 2}
+        >
+          <RestartIcon />
+          Restart
+        </button>
+      </div>
+      {won && winOpen && (
+        // Covers the whole screen, so the card has room on a phone; scrolls if it still doesn't fit.
+        <div className="fixed inset-0 z-50 flex overflow-y-auto bg-[rgba(4,26,28,.6)] px-4 pt-14 pb-6 backdrop-blur-[2px]">
+          <div className="card pop-in m-auto grid w-full max-w-[340px] gap-2.5 px-5 pt-4 pb-5 text-center">
+            <div className="-mt-14 flex justify-center">
+              <img
+                src={`frogs/${perfect ? 'leap' : 'hop'}-jump-se.png`}
+                alt=""
+                className="w-24 drop-shadow-[0_6px_6px_rgba(0,0,0,.25)] sm:w-28"
+              />
+            </div>
+            <h2 className="wordmark-light m-0 text-[2rem] sm:text-4xl">
+              {perfect ? 'Perfect stack!' : 'Solved!'}
+            </h2>
+            <div className="flex justify-center gap-1">
+              {[1, 2, 3].map((i) => (
+                <span
+                  key={i}
+                  className="star-pop"
+                  style={{ animationDelay: `${200 + i * 140}ms` }}
+                >
+                  <StarIcon
+                    filled={i <= starsFor(n, puzzle.par)}
+                    className="size-10"
+                  />
+                </span>
+              ))}
+            </div>
+            <p className="m-0 font-display text-lg font-bold">
+              {plural(n, 'move')} · par {puzzle.par}
+            </p>
+            <p className="m-0 text-sm leading-snug font-semibold text-bark/75">
+              {winNote}
+            </p>
+            {stats && (
+              <p className="m-0 text-[0.7rem] font-bold uppercase tracking-wide text-bark/55">
+                {plural(stats.solvers, 'player')} stacked it today ·{' '}
+                {stats.perfect} hit par
+              </p>
+            )}
+            <div className="flex flex-wrap justify-center gap-1.5">
+              {daily.streak > 0 && (
+                <span className="chip !bg-[#ffe7c2] !text-bark !shadow-none">
+                  <FlameIcon className="-my-1 size-5" /> {daily.streak}-day
+                  streak
+                </span>
+              )}
+              <Countdown className="chip !bg-[#eef6e0] !font-semibold !text-bark !shadow-none" />
+            </div>
+            <div className="mt-2 grid gap-3">
+              {following ? (
+                <button
+                  className="tile-btn tile-btn-grass"
+                  onClick={() => open(following)}
+                >
+                  Play {DIFFICULTY_LABELS[following]}
                 </button>
-                <div className="flex gap-2">
-                  {mode.kind !== 'tutorial' && (
-                    <button className={`${button} flex-1`} onClick={() => void copyResult()}>
-                      Copy result
-                    </button>
-                  )}
-                  <button className={`${button} flex-1`} onClick={() => setWinOpen(false)}>
-                    Close
-                  </button>
-                </div>
+              ) : (
+                <button
+                  className="tile-btn tile-btn-grass"
+                  data-action="title"
+                  onClick={(e) => exitExpandedMode(e.nativeEvent)}
+                >
+                  Back to levels
+                </button>
+              )}
+              <div className="flex gap-3">
+                <button
+                  className="tile-btn flex-1"
+                  onClick={() => void copyResult()}
+                >
+                  Share
+                </button>
+                <button
+                  className="tile-btn flex-1"
+                  onClick={() => setWinOpen(false)}
+                >
+                  Close
+                </button>
               </div>
             </div>
-          )}
-        </Board>
-
-        <aside className="grid gap-4 rounded-3xl border border-line bg-panel p-4">
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-2xl bg-pond-2 px-3.5 py-2.5">
-              <b className="block font-display text-3xl leading-none tabular-nums">{n}</b>
-              <span className="text-sm text-mute">moves</span>
-            </div>
-            <div className="rounded-2xl bg-pond-2 px-3.5 py-2.5">
-              <b className="block font-display text-3xl leading-none tabular-nums">{puzzle.par}</b>
-              <span className="text-sm text-mute">par</span>
-            </div>
           </div>
-
-          <ul className="m-0 grid list-none gap-2 p-0 text-[15px] leading-tight">
-            {[
-              { name: 'Hop', color: 'bg-hop', text: 'moves 1 tile the way you press' },
-              { name: 'Flip', color: 'bg-flip', text: 'moves 1 tile the opposite way' },
-              { name: 'Leap', color: 'bg-leap', text: 'jumps 2 tiles the way you press' },
-            ]
-              .slice(0, puzzle.frogCount)
-              .map((f) => (
-                <li key={f.name} className="grid grid-cols-[22px_3.2em_1fr] items-center gap-2.5">
-                  <i className={`size-[22px] rounded-full shadow-[inset_0_-4px_0_rgba(0,0,0,.22)] ${f.color}`} />
-                  <b className="font-display font-semibold">{f.name}</b>
-                  <span className="text-mute">{f.text}</span>
-                </li>
-              ))}
-          </ul>
-
-          <div className="mx-auto grid w-full max-w-[250px] grid-cols-2 gap-2.5">
-            {dpad.map(({ d, label }) => (
-              <button
-                key={d}
-                aria-label={label}
-                className={`${hintDir === d ? goldButton : button} h-16 text-3xl leading-none`}
-                onClick={() => doMove(d)}
-                onPointerEnter={(e) => {
-                  if (e.pointerType === 'mouse') setPreview(d);
-                }}
-                onPointerLeave={() => setPreview(null)}
-                onFocus={(e) => {
-                  if (e.currentTarget.matches(':focus-visible')) setPreview(d);
-                }}
-                onBlur={() => setPreview(null)}
-              >
-                {DIR_GLYPHS[d]}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap gap-2 [&>*]:flex-auto">
-            <button className={button} onClick={undo} disabled={game.history.length < 2}>
-              Undo
-            </button>
-            <button className={button} onClick={reset}>
-              Reset
-            </button>
-            <button className={button} onClick={hint}>
-              Hint
-            </button>
-            {mode.kind === 'duo' && (
-              <button className={button} onClick={() => start({ kind: 'duo', index: (mode.index + 1) % DUO_LEVELS.length })}>
-                Skip level
-              </button>
-            )}
-          </div>
-
-          <p className="m-0 min-h-[3em] text-[15px] text-mute" aria-live="polite">
-            {shownMessage}
-          </p>
-
-          <div className="flex flex-wrap gap-2 [&>*]:flex-auto">
-            <button className={button} onClick={() => start({ kind: 'daily' })} disabled={!daily}>
-              Today's puzzle
-            </button>
-            <button className={button} onClick={() => start({ kind: 'tutorial', index: 0 })}>
-              Tutorial
-            </button>
-            <button className={goldButton} onClick={() => start({ kind: 'duo', index: 0 })}>
-              Two-frog playtest
-            </button>
-            <select
-              aria-label="Practice difficulty"
-              className={button}
-              value={practiceLevel}
-              onChange={(e) => {
-                if (isPracticeLevel(e.target.value)) setPracticeLevel(e.target.value);
-              }}
-            >
-              <option value="easy">Easy</option>
-              <option value="medium">Medium</option>
-              <option value="hard">Hard</option>
-            </select>
-            <button
-              className={button}
-              onClick={() => start({ kind: 'practice', level: practiceLevel, seed: Math.floor(Math.random() * 1e9) })}
-            >
-              New practice
-            </button>
-          </div>
-        </aside>
-      </section>
-
-      <details className="mt-7 text-[15px]">
-        <summary className="cursor-pointer font-display text-xl font-semibold">How to play</summary>
-        <div className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2 text-mute">
-          <p className="m-0">
-            <b className="text-ink">Goal:</b> stack every frog on one tile. One press moves all the frogs at once.
-          </p>
-          <p className="m-0">
-            <b className="text-ink">Rock:</b> blocks every frog. Leap can't jump over it.
-          </p>
-          <p className="m-0">
-            <b className="text-ink">Water:</b> Hop and Flip can't enter. Leap can jump across but can't land in it.
-          </p>
-          <p className="m-0">
-            <b className="text-ink">Lily pad:</b> any frog can land. When the last frog hops off, it sinks and becomes water.
-          </p>
-          <p className="m-0">
-            <b className="text-ink">Bumps:</b> the pond's edge stops frogs too. A blocked frog stays put while the others move.
-          </p>
-          <p className="m-0">
-            <b className="text-ink">Controls:</b> arrow buttons, arrow keys or WASD, or swipe the board. Z undoes, R resets.
-          </p>
-          <p className="m-0 sm:col-span-2">
-            Par is the fewest moves possible. Everyone gets the same daily puzzle. Monday is gentle, and the puzzles get
-            trickier through the week.
-          </p>
         </div>
-      </details>
+      )}
     </main>
   );
 };
-
-document.body.classList.add('pond');
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>
-);

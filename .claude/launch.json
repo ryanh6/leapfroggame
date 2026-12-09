@@ -1,0 +1,19 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "static-client",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "5199", "--directory", "dist/client"],
+      "port": 5199,
+      "autoPort": false
+    },
+    {
+      "name": "artifact-staging",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "5198", "--directory", "dist/artifact"],
+      "port": 5198,
+      "autoPort": false
+    }
+  ]
+}
