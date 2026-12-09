@@ -81,8 +81,13 @@ export const Splash = () => {
         ))}
       </div>
       <div className="flex shrink-0 flex-col items-center gap-[min(0.75rem,1.8vh)]">
-        <h1 className="wordmark m-0 text-center text-[min(3rem,8vh)]">
-          Leap Frog
+        <h1 className="m-0 text-[min(3rem,8vh)] leading-none">
+          <img
+            src="labels/title.png"
+            alt="Leap Frog"
+            draggable={false}
+            className="wordmark-art mx-auto h-[1.4em]"
+          />
         </h1>
         <div className="flex flex-wrap justify-center gap-1.5 pt-[min(0.5rem,1vh)]">
           <span className="chip">
@@ -103,22 +108,37 @@ export const Splash = () => {
         {DIFFICULTIES.map((d) => (
           <button
             key={d}
-            className={`tile-btn relative min-h-[min(3.5rem,9vh)] text-lg ${BUTTON_STYLE[d]}`}
+            className={`tile-btn relative min-h-[min(3.5rem,9vh)] text-[clamp(1.15rem,4.4vw,1.5rem)] ${BUTTON_STYLE[d]}`}
             // Each difficulty is its own entry in devvit.json, named after it.
+            data-entry={d}
             onClick={(e) => requestExpandedMode(e.nativeEvent, d)}
           >
-            {DIFFICULTY_LABELS[d]}
+            {/* Hand-lettered label art. All three share one crop height (room for the tail
+                of the "y"), so they match in size; nudged down a touch so the letters, not the
+                tail, sit centred. */}
+            <img
+              src={`labels/${d}.png`}
+              alt={DIFFICULTY_LABELS[d]}
+              draggable={false}
+              className="h-[1.4em] w-auto translate-y-[5%] drop-shadow-[0_2px_0_rgba(0,0,0,0.18)]"
+            />
             <ResultBadge result={progress.results[d]} />
           </button>
         ))}
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
         <button
-          className={`tile-btn min-h-[min(2.4rem,7vh)] px-3.5 text-sm ${newPlayer ? 'tile-btn-gold' : ''}`}
+          className={`tile-btn min-h-[min(2.4rem,7vh)] px-3.5 text-[clamp(1rem,3.6vw,1.15rem)] ${newPlayer ? 'tile-btn-gold' : 'tile-btn-blue'}`}
           data-entry="tutorial"
           onClick={(e) => requestExpandedMode(e.nativeEvent, 'tutorial')}
         >
-          {newPlayer ? 'New here? Learn to play' : 'How to play'}
+          {/* Hand-lettered, white like the difficulty labels; gold for new players. */}
+          <img
+            src="labels/howto.png"
+            alt="How to play"
+            draggable={false}
+            className="h-[1.3em] w-auto translate-y-[4%] drop-shadow-[0_2px_0_rgba(0,0,0,0.18)]"
+          />
         </button>
         <Countdown className="chip" />
       </div>

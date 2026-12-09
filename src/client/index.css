@@ -1,4 +1,4 @@
-@import '@fontsource-variable/fredoka';
+@import '@fontsource-variable/baloo-2';
 @import 'tailwindcss';
 
 @theme {
@@ -23,18 +23,25 @@
   --color-medium: #ffc94a;
   --color-hard: #ff7a5c;
   --font-display:
-    'Fredoka Variable', ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold',
+    'Baloo 2 Variable', ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold',
     'Nunito', 'Trebuchet MS', system-ui, sans-serif;
   --font-sans:
-    'Nunito', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
-    sans-serif;
+    'Baloo 2 Variable', 'Nunito', ui-sans-serif, system-ui, -apple-system,
+    'Segoe UI', Roboto, sans-serif;
 }
 
 body.pond {
   color-scheme: dark;
+  /* The pond picture, with the old teal glow laid over it, see-through, so it sits back
+     behind the board and keeps text readable. */
   background:
-    radial-gradient(120% 80% at 30% 15%, #155a5e 0%, var(--color-pond) 60%)
+    radial-gradient(
+        120% 80% at 30% 15%,
+        rgba(21, 90, 94, 0.45) 0%,
+        rgba(12, 52, 55, 0.62) 60%
+      )
       fixed,
+    url('/bg/pond.webp') center / cover no-repeat fixed,
     var(--color-pond);
   color: var(--color-ink);
 }
@@ -51,23 +58,33 @@ body.pond {
     justify-content: center;
     gap: 0.45rem;
     min-height: 2.9rem;
-    padding: 0 1rem;
-    border-radius: 1rem;
+    /* A little extra at the top: the lip along the bottom reads as part of the face, so the
+       label sits at the centre of what you see rather than of the box. */
+    padding: 0.22em 1rem 0;
+    /* Drawn to match the art, not a web button: a flat fill (no gloss), a faint dark
+       outline like the frogs and rocks have, corners that aren't quite even, and a hard
+       shadow on the water instead of a soft blur. */
+    --edge: rgba(14, 30, 16, 0.5);
+    border-radius: 1.1rem 1.3rem 1.15rem 1.25rem / 1.25rem 1.1rem 1.3rem 1.15rem;
     border: 0;
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--top) 85%, white) 0%,
-      var(--top) 55%
-    );
-    color: var(--text);
+    background: var(--top);
+    /* Labels read as half see-through over the button: the text colour mixed half and half
+       with the button's own, so the drop shadow under white labels doesn't show through. */
+    color: color-mix(in srgb, var(--text) 50%, var(--top));
     font-family: var(--font-display);
     font-weight: 800;
+    /* Baloo 2 tops out at ExtraBold; a hairline stroke in the label's own colour makes it
+       read heavier still. */
+    -webkit-text-stroke: 0.025em currentColor;
     font-size: 1.05rem;
     letter-spacing: 0.01em;
     box-shadow:
+      inset 0 3px 0 rgba(255, 255, 255, 0.28),
       0 3px 0 var(--lip),
       0 7px 0 var(--side),
-      0 11px 14px rgba(0, 0, 0, 0.28);
+      0 0 0 2px var(--edge),
+      0 7px 0 2px var(--edge),
+      0 12px 0 2px rgba(3, 20, 22, 0.35);
     transform: translateY(0);
     transition:
       transform 90ms ease,
@@ -78,20 +95,34 @@ body.pond {
     -webkit-tap-highlight-color: transparent;
   }
   .tile-btn:hover:not(:disabled) {
-    filter: brightness(1.05);
     transform: translateY(-1px);
   }
   .tile-btn:active:not(:disabled) {
     transform: translateY(5px);
     box-shadow:
+      inset 0 3px 0 rgba(255, 255, 255, 0.2),
       0 1px 0 var(--lip),
       0 2px 0 var(--side),
-      0 4px 6px rgba(0, 0, 0, 0.25);
+      0 0 0 2px var(--edge),
+      0 2px 0 2px var(--edge),
+      0 5px 0 2px rgba(3, 20, 22, 0.35);
   }
+  /* Unavailable: a solid muted teal, pressed down, rather than a see-through grey slab. */
   .tile-btn:disabled {
+    --top: #3a6764;
+    --lip: #2e5552;
+    --side: #22403e;
+    --text: #12302e;
     cursor: default;
-    opacity: 0.5;
-    filter: saturate(0.6);
+    transform: translateY(4px);
+    box-shadow:
+      0 2px 0 var(--lip),
+      0 3px 0 var(--side),
+      0 0 0 2px var(--edge),
+      0 3px 0 2px var(--edge);
+  }
+  .tile-btn:disabled > img {
+    opacity: 0.55;
   }
   .tile-btn:focus-visible {
     outline: 3px solid var(--color-medium);
@@ -104,16 +135,17 @@ body.pond {
   }
   /* Painted icons from the art read a little bigger than line icons. */
   .tile-btn > img {
-    width: 1.6em;
-    height: 1.6em;
-    margin-block: -0.2em;
+    /* In rem, so a button with bigger text keeps the same size icon. */
+    width: 1.7rem;
+    height: 1.7rem;
+    margin-block: -0.2rem;
     flex: none;
   }
   .tile-btn-grass {
     --top: var(--color-grass);
     --lip: var(--color-grass-lip);
-    --text: #fff;
-    text-shadow: 0 2px 0 rgba(47, 90, 26, 0.55);
+    /* Labels in a deep shade of the button, like the gold and cream ones. */
+    --text: #1f4a0e;
   }
   .tile-btn-gold {
     --top: var(--color-medium);
@@ -125,8 +157,21 @@ body.pond {
     --top: var(--color-hard);
     --lip: #d9573c;
     --side: #9c3a24;
-    --text: #fff;
-    text-shadow: 0 2px 0 rgba(120, 30, 15, 0.5);
+    --text: #6e1a08;
+  }
+  /* Leap's blue, for the How to play button's white lettering. */
+  .tile-btn-blue {
+    --top: #4f8fe6;
+    --lip: #326fc4;
+    --side: #1f4e94;
+    --text: #0f2c5c;
+  }
+  /* The pond's own teal, for quiet buttons like Close. */
+  .tile-btn-pond {
+    --top: #3f8f8a;
+    --lip: #2f716d;
+    --side: #1f4e4b;
+    --text: #0d2e2c;
   }
   .tile-btn-round {
     width: 2.9rem;
@@ -137,7 +182,7 @@ body.pond {
   @media (max-width: 480px) {
     .tile-btn {
       gap: 0.3rem;
-      padding: 0 0.55rem;
+      padding: 0.22em 0.55rem 0;
       font-size: 0.95rem;
       border-radius: 0.9rem;
     }
@@ -146,8 +191,13 @@ body.pond {
       height: 1.1em;
     }
     .tile-btn > img {
-      width: 1.4em;
-      height: 1.4em;
+      width: 1.35rem;
+      height: 1.35rem;
+    }
+    /* The rules above would square off the round back button and push its arrow down. */
+    .tile-btn-round {
+      padding: 0;
+      border-radius: 999px;
     }
   }
   .tile-btn-small {
@@ -169,15 +219,25 @@ body.pond {
       0 8px 12px rgba(0, 0, 0, 0.35);
   }
 
+  /* The hand-lettered title art, raised on the same green edge as the wordmark. */
+  .wordmark-art {
+    display: block;
+    width: auto;
+    max-width: none;
+    user-select: none;
+    filter: drop-shadow(0 2px 0 var(--color-grass))
+      drop-shadow(0 2px 0 var(--color-grass-lip))
+      drop-shadow(0 6px 8px rgba(0, 0, 0, 0.35));
+  }
+
   /* The same raised lettering, for light cards. */
   .wordmark-light {
     font-family: var(--font-display);
     font-weight: 900;
     line-height: 1.05;
     color: #6fb236;
-    text-shadow:
-      0 2px 0 var(--color-grass-lip),
-      0 5px 8px rgba(107, 63, 29, 0.2);
+    /* A hard lip, no blur, like the lettering on the buttons. */
+    text-shadow: 0 3px 0 var(--color-grass-lip);
   }
 
   .chip {
@@ -196,14 +256,20 @@ body.pond {
   }
 
   /* A cream card with a dirt edge, for popups. */
+  /* Drawn like the buttons and tiles: a flat top with a light band, a dirt edge, a faint
+     dark outline and a hard shadow on the water, with corners that aren't quite even. */
   .card {
-    background: linear-gradient(180deg, #fffaf0, var(--color-cream));
+    --edge: rgba(14, 30, 16, 0.5);
+    background: var(--color-cream);
     color: var(--color-bark);
-    border-radius: 1.75rem;
+    border-radius: 1.7rem 1.9rem 1.75rem 1.85rem / 1.85rem 1.7rem 1.9rem 1.75rem;
     box-shadow:
+      inset 0 4px 0 rgba(255, 255, 255, 0.7),
       0 6px 0 #ecd9ad,
       0 12px 0 var(--color-dirt),
-      0 22px 40px rgba(0, 0, 0, 0.45);
+      0 0 0 2.5px var(--edge),
+      0 12px 0 2.5px var(--edge),
+      0 20px 0 2.5px rgba(3, 20, 22, 0.35);
   }
 }
 

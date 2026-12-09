@@ -498,11 +498,22 @@ export const dayNumberOf = (date: Date): number =>
   Math.round((Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) - EPOCH) / 864e5) + 1;
 
 /** Indexed by UTC weekday, Sunday = 0. */
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
+/** 1st, 2nd, 3rd, 4th ... 11th, 12th, 13th ... 21st, 22nd. */
+const ordinal = (n: number) => {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teen ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${suffix}`;
+};
+
+/** The day's number and its date, written short: "Wed, Dec 9th". */
 export const dayInfo = (dayNumber: number): { dayNumber: number; name: string } => {
-  const weekday = new Date(EPOCH + (dayNumber - 1) * 864e5).getUTCDay();
-  return { dayNumber, name: DAY_NAMES[weekday] ?? '' };
+  const date = new Date(EPOCH + (dayNumber - 1) * 864e5);
+  const weekday = DAY_NAMES[date.getUTCDay()] ?? '';
+  const month = MONTH_NAMES[date.getUTCMonth()] ?? '';
+  return { dayNumber, name: `${weekday}, ${month} ${ordinal(date.getUTCDate())}` };
 };
 
 const SEED_OFFSET: Record<Difficulty, number> = { easy: 0, medium: 1_000_003, hard: 2_000_029 };

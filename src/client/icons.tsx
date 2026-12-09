@@ -10,9 +10,13 @@ const stroke: SVGProps<SVGPathElement> = {
 };
 
 export const BackIcon = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path {...stroke} d="M14.5 5.5 8 12l6.5 6.5" />
-  </svg>
+  // The arrow art sits high in its square; nudged down to the middle of the round button.
+  <img
+    src="icons/back.png"
+    alt=""
+    draggable={false}
+    className="translate-y-[9%]"
+  />
 );
 
 export const HintIcon = () => (
@@ -67,4 +71,25 @@ export const SoundIcon = ({ on }: { on: boolean }) => (
       <path {...stroke} d="m16 9.5 5 5m0-5-5 5" />
     )}
   </svg>
+);
+
+/** A hand-lettered white button label from public/labels, sized to the button's text.
+    These art files are cut 12% wider than drawn, to match the Easy/Medium/Hard lettering,
+    and lifted so the letters sit in the middle of the button's flat face. Words with tall
+    letters (Share, Close) read high, so they take `low` to sit a little lower. */
+export const ButtonLabel = ({
+  name,
+  alt,
+  low = false,
+}: {
+  name: string;
+  alt: string;
+  low?: boolean;
+}) => (
+  <img
+    src={`labels/${name}.png`}
+    alt={alt}
+    draggable={false}
+    className={`h-[1.05em] w-auto ${low ? 'translate-y-[7%]' : '-translate-y-[3%]'} drop-shadow-[0_2px_0_rgba(0,0,0,0.18)]`}
+  />
 );

@@ -105,8 +105,6 @@ export type Geometry = {
 const TOP_ROOM = 0.9;
 const BOTTOM_ROOM = 0.3;
 const DEPTH = 0.07;
-/** How far water and lily pads sit below the grass, in tile widths. */
-const SINK = 0.085;
 /** Tile top height over width, matching the tile art's viewing angle. */
 const TH_RATIO = TILE_RATIO;
 
@@ -254,10 +252,8 @@ export const drawBoard = (
     ctx.fill();
   };
   // Water and pads sit a little lower than grass.
-  // Water and pads sit in a hole, below the grass; frogs on a pad stand that much lower.
-  const sinkDepth = tw * SINK;
   const ground = (i: number) =>
-    tile(i) === WATER || tile(i) === PAD ? sinkDepth : 0;
+    tile(i) === WATER || tile(i) === PAD ? tw * 0.02 : 0;
 
   /**
    * Draws a tile picture with its top corner at (sx, sy), stretched so its top fits the board's
@@ -552,94 +548,11 @@ export const drawBoard = (
       // Mostly plain water, sometimes with glints. On an edge, the water sits in a grass bank.
       const water = noise(i, 7) < 0.65 ? WATER_TILES[0] : WATER_TILES[1];
       if (edge) tileSprite(EDGE_TILE, sx, sy, TILE_RATIO);
-      // The water sits sunk into the ground: drawn lower, cut to the tile's top, with the
-      // hole's two far walls of soil showing above it.
-      const hw = tw / 2;
-      const wy = sy + sinkDepth;
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(sx + hw, sy + th / 2);
-      ctx.lineTo(sx, sy + th);
-      ctx.lineTo(sx - hw, sy + th / 2);
-      ctx.closePath();
-      ctx.clip();
-      const drawn = tileSprite(padUp ? PAD_TILE : water, sx, wy, TILE_RATIO);
+      const drawn = tileSprite(padUp ? PAD_TILE : water, sx, sy, TILE_RATIO);
       if (drawn) {
-        if (t === PAD && !padUp) ripples(sx, wy + th / 2);
-        if (v.motion) waterLife(i, sx, wy, padUp);
+        if (t === PAD && !padUp) ripples(sx, sy + th / 2);
+        if (v.motion) waterLife(i, sx, sy, padUp);
       }
-      // A soil wall only where the far neighbour is land (or nothing). Between two water
-      // tiles the water runs on with no seam: the strip above the lowered surface, and the
-      // art's own edge line just below it, are covered with water from the middle of
-      // another copy of the art, nudged out past that edge so none of its edges show.
-      const wet = (j: number) => tile(j) === WATER || tile(j) === PAD;
-      const leftWall = !(x > 0 && wet(i - 1));
-      const rightWall = !(y > 0 && wet(i - n));
-      const cover = sinkDepth + tw * 0.05;
-      const nudge = 0.15;
-      if (!leftWall) {
-        ctx.save();
-        poly(
-          [
-            sx - hw,
-            sy + th / 2,
-            sx,
-            sy,
-            sx,
-            sy + cover,
-            sx - hw,
-            sy + th / 2 + cover,
-          ],
-          'transparent'
-        );
-        ctx.clip();
-        tileSprite(water, sx - hw * nudge, sy - (th / 2) * nudge, TILE_RATIO);
-        ctx.restore();
-      }
-      if (!rightWall) {
-        ctx.save();
-        poly(
-          [
-            sx,
-            sy,
-            sx + hw,
-            sy + th / 2,
-            sx + hw,
-            sy + th / 2 + cover,
-            sx,
-            sy + cover,
-          ],
-          'transparent'
-        );
-        ctx.clip();
-        tileSprite(water, sx + hw * nudge, sy - (th / 2) * nudge, TILE_RATIO);
-        ctx.restore();
-      }
-      ctx.strokeStyle = 'rgba(30,25,10,.35)';
-      ctx.lineWidth = Math.max(1, tw * 0.012);
-      if (leftWall) {
-        poly(
-          [sx - hw, sy + th / 2, sx, sy, sx, wy, sx - hw, wy + th / 2],
-          '#8e5428'
-        );
-        // A faint dark line where the water meets the wall, like the art's outlines.
-        ctx.beginPath();
-        ctx.moveTo(sx - hw, wy + th / 2);
-        ctx.lineTo(sx, wy);
-        ctx.stroke();
-      }
-      if (rightWall) {
-        poly(
-          [sx, sy, sx + hw, sy + th / 2, sx + hw, wy + th / 2, sx, wy],
-          '#b06d36'
-        );
-        ctx.beginPath();
-        ctx.moveTo(sx, wy);
-        ctx.lineTo(sx + hw, wy + th / 2);
-        ctx.stroke();
-      }
-      ctx.restore();
       if (drawn) return;
       const w = depth * 0.45;
       const cx = sx;

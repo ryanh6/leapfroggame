@@ -30,6 +30,7 @@ import { Countdown } from './Countdown';
 import {
   BackIcon,
   FlameIcon,
+  ButtonLabel,
   HintIcon,
   RestartIcon,
   SoundIcon,
@@ -38,6 +39,32 @@ import {
 } from './icons';
 import { localProgress, recordLocal } from './progress';
 import { isMuted, setMuted, sounds } from './sound';
+
+/** The win card's "play the next level" button, in that level's colour. */
+const NEXT_STYLE: Record<Difficulty, string> = {
+  easy: 'tile-btn-grass',
+  medium: 'tile-btn-gold',
+  hard: 'tile-btn-coral',
+};
+
+/** A chunky white "go on" arrow, outlined faintly like the lettering. */
+const NextArrow = () => (
+  <svg
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    // Pinned to the right edge, so the word itself stays in the middle of the button.
+    className="absolute top-1/2 right-5 -translate-y-[40%] drop-shadow-[0_2px_0_rgba(0,0,0,0.18)]"
+  >
+    <path
+      d="M9 5.5 15.5 12 9 18.5"
+      fill="none"
+      stroke="white"
+      strokeWidth="4.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
 
 type Daily = {
   dayNumber: number;
@@ -370,7 +397,7 @@ export const App = ({ start }: AppProps) => {
     ) : (
       <>
         <HintIcon />
-        Hint
+        <ButtonLabel name="hint" alt="Hint" />
       </>
     );
   const stats = daily.stats?.[difficulty] ?? null;
@@ -390,8 +417,13 @@ export const App = ({ start }: AppProps) => {
           <BackIcon />
         </button>
         <div className="grid min-w-0 flex-1 gap-1.5">
-          <h1 className="wordmark m-0 whitespace-nowrap text-[1.9rem] sm:text-5xl">
-            Leap Frog
+          <h1 className="m-0 text-[1.9rem] leading-none sm:text-5xl">
+            <img
+              src="labels/title.png"
+              alt="Leap Frog"
+              draggable={false}
+              className="wordmark-art h-[1.3em]"
+            />
           </h1>
           <div className="flex items-center gap-1.5 pt-1">
             <span className="chip">
@@ -457,7 +489,7 @@ export const App = ({ start }: AppProps) => {
 
       <div className="grid shrink-0 grid-cols-3 gap-2 pt-2 pb-2 sm:gap-3">
         <button
-          className={`tile-btn ${hint === null ? 'tile-btn-grass' : 'tile-btn-gold'}`}
+          className={`tile-btn text-[clamp(1.15rem,4.4vw,1.5rem)] ${hint === null ? 'tile-btn-grass' : 'tile-btn-gold'}`}
           onClick={() => {
             sounds.click();
             showHint();
@@ -467,7 +499,7 @@ export const App = ({ start }: AppProps) => {
           {hintLabel}
         </button>
         <button
-          className="tile-btn"
+          className="tile-btn tile-btn-blue text-[clamp(1.15rem,4.4vw,1.5rem)]"
           onClick={() => {
             sounds.click();
             undo();
@@ -475,10 +507,10 @@ export const App = ({ start }: AppProps) => {
           disabled={game.history.length < 2}
         >
           <UndoIcon />
-          Undo
+          <ButtonLabel name="undo" alt="Undo" />
         </button>
         <button
-          className="tile-btn"
+          className="tile-btn tile-btn-coral text-[clamp(1.15rem,4.4vw,1.5rem)]"
           onClick={() => {
             sounds.click();
             reset();
@@ -486,7 +518,7 @@ export const App = ({ start }: AppProps) => {
           disabled={game.history.length < 2}
         >
           <RestartIcon />
-          Restart
+          <ButtonLabel name="restart" alt="Restart" />
         </button>
       </div>
       {won && winOpen && (
@@ -500,8 +532,14 @@ export const App = ({ start }: AppProps) => {
                 className="w-24 drop-shadow-[0_6px_6px_rgba(0,0,0,.25)] sm:w-28"
               />
             </div>
-            <h2 className="wordmark-light m-0 text-[2rem] sm:text-4xl">
-              {perfect ? 'Perfect stack!' : 'Solved!'}
+            {/* Hand-lettered, in the grass green, on the same hard lip as the old heading. */}
+            <h2 className="m-0 text-[2rem] leading-none sm:text-4xl">
+              <img
+                src={`labels/${perfect ? 'perfect' : 'solved'}.png`}
+                alt={perfect ? 'Perfect!' : 'Solved!'}
+                draggable={false}
+                className="mx-auto h-[1.35em] w-auto drop-shadow-[0_3px_0_var(--color-grass-lip)]"
+              />
             </h2>
             <div className="flex justify-center gap-1">
               {[1, 2, 3].map((i) => (
@@ -529,22 +567,31 @@ export const App = ({ start }: AppProps) => {
                 {stats.perfect} hit par
               </p>
             )}
-            <div className="flex flex-wrap justify-center gap-1.5">
+            {/* Plain words on the card, not pills. */}
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-display text-sm font-bold text-bark/70">
               {daily.streak > 0 && (
-                <span className="chip !bg-[#ffe7c2] !text-bark !shadow-none">
+                <span className="inline-flex items-center gap-1 text-bark">
                   <FlameIcon className="-my-1 size-5" /> {daily.streak}-day
                   streak
                 </span>
               )}
-              <Countdown className="chip !bg-[#eef6e0] !font-semibold !text-bark !shadow-none" />
+              <Countdown className="inline-flex items-center gap-1" />
             </div>
             <div className="mt-2 grid gap-3">
               {following ? (
+                // The next level's own button: its colour and its lettering, as on the title page.
                 <button
-                  className="tile-btn tile-btn-grass"
+                  className={`tile-btn ${NEXT_STYLE[following]} relative min-h-[3.4rem] text-[1.5rem]`}
                   onClick={() => open(following)}
+                  aria-label={`Play ${DIFFICULTY_LABELS[following]}`}
                 >
-                  Play {DIFFICULTY_LABELS[following]}
+                  <img
+                    src={`labels/${following}.png`}
+                    alt=""
+                    draggable={false}
+                    className="h-[1.4em] w-auto translate-y-[5%] drop-shadow-[0_2px_0_rgba(0,0,0,0.18)]"
+                  />
+                  <NextArrow />
                 </button>
               ) : (
                 <button
@@ -557,16 +604,16 @@ export const App = ({ start }: AppProps) => {
               )}
               <div className="flex gap-3">
                 <button
-                  className="tile-btn flex-1"
+                  className="tile-btn tile-btn-blue flex-1 text-[1.35rem]"
                   onClick={() => void copyResult()}
                 >
-                  Share
+                  <ButtonLabel name="share" alt="Share" low />
                 </button>
                 <button
-                  className="tile-btn flex-1"
+                  className="tile-btn tile-btn-pond flex-1 text-[1.35rem]"
                   onClick={() => setWinOpen(false)}
                 >
-                  Close
+                  <ButtonLabel name="close" alt="Close" low />
                 </button>
               </div>
             </div>

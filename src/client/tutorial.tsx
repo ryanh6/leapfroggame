@@ -15,7 +15,13 @@ import {
 } from '../shared/leapfrog';
 import { frogFacing, sameState, winDelay, type Played } from './game/play';
 import { Board } from './game/Board';
-import { BackIcon, HintIcon, RestartIcon, UndoIcon } from './icons';
+import {
+  BackIcon,
+  ButtonLabel,
+  HintIcon,
+  RestartIcon,
+  UndoIcon,
+} from './icons';
 import { markTutorialDone } from './progress';
 import { sounds } from './sound';
 import { LESSONS } from './tutorial/lessons';
@@ -199,8 +205,13 @@ export const Tutorial = () => {
         >
           <BackIcon />
         </button>
-        <h1 className="wordmark m-0 min-w-0 flex-1 whitespace-nowrap text-[1.9rem] sm:text-5xl">
-          How to play
+        <h1 className="m-0 min-w-0 flex-1 text-[1.9rem] leading-none sm:text-5xl">
+          <img
+            src="labels/howto.png"
+            alt="How to play"
+            draggable={false}
+            className="wordmark-art h-[1.3em]"
+          />
         </h1>
         <ol
           className="m-0 flex shrink-0 list-none gap-1.5 p-0"
@@ -270,7 +281,7 @@ export const Tutorial = () => {
 
       <div className="grid shrink-0 grid-cols-3 gap-2 pt-2 pb-2 sm:gap-3">
         <button
-          className={`tile-btn ${hint === null ? 'tile-btn-grass' : 'tile-btn-gold'}`}
+          className={`tile-btn text-[clamp(1.15rem,4.4vw,1.5rem)] ${hint === null ? 'tile-btn-grass' : 'tile-btn-gold'}`}
           onClick={() => {
             sounds.click();
             showMe();
@@ -280,7 +291,7 @@ export const Tutorial = () => {
           {hint === null ? (
             <>
               <HintIcon />
-              Show me
+              <ButtonLabel name="hint" alt="Hint" />
             </>
           ) : (
             <>
@@ -290,7 +301,7 @@ export const Tutorial = () => {
           )}
         </button>
         <button
-          className="tile-btn"
+          className="tile-btn tile-btn-blue text-[clamp(1.15rem,4.4vw,1.5rem)]"
           onClick={() => {
             sounds.click();
             undo();
@@ -298,10 +309,10 @@ export const Tutorial = () => {
           disabled={practice.history.length < 2}
         >
           <UndoIcon />
-          Undo
+          <ButtonLabel name="undo" alt="Undo" />
         </button>
         <button
-          className="tile-btn"
+          className="tile-btn tile-btn-coral text-[clamp(1.15rem,4.4vw,1.5rem)]"
           onClick={() => {
             sounds.click();
             restart();
@@ -309,7 +320,7 @@ export const Tutorial = () => {
           disabled={practice.history.length < 2}
         >
           <RestartIcon />
-          Restart
+          <ButtonLabel name="restart" alt="Restart" />
         </button>
       </div>
 
